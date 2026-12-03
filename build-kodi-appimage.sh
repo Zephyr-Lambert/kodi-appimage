@@ -132,9 +132,10 @@ make -C "$SRC/tools/depends/target/binary-addons" clean >/dev/null 2>&1 || true
 make -j "$JOBS" -C "$SRC/tools/depends/target/binary-addons" \
   PREFIX="$PREFIX" ADDONS="$ADDONS" || ADDON_FAIL=1
 
-# Second chance for add-ons with known build problems
-if [ "$ADDON_FAIL" = 1 ]; then
-  say "Retrying add-ons with known fixes"
+# Second chance for add-ons with known build problems.
+# (Kodi's add-on build doesn't reliably report failures, so check what's missing.)
+if true; then
+  say "Retrying any add-ons that didn't build"
   ADDON_FAIL=0
   NATIVE="$SRC/tools/depends/target/binary-addons/native"
   # gmplib.org blocks many cloud servers (incl. GitHub's); use the official GNU mirror
