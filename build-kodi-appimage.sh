@@ -228,7 +228,7 @@ EXCLUDES=(
   'libGL.so*' 'libGLX*' 'libGLdispatch*' 'libOpenGL*' 'libEGL*' 'libGLES*'
   'libgbm*' 'libdrm*' 'libvulkan*' 'libva.so*' 'libva-*' 'libvdpau*'
   'libX11*' 'libxcb*' 'libXext*' 'libXrender*' 'libXfixes*' 'libXrandr*' 'libXi.so*'
-  'libwayland-*' 'libfontconfig*' 'libfreetype*' 'libudev*' 'libdbus-1*' 'libasound.so*'
+  'libwayland-client.so*' 'libwayland-server.so*' 'libwayland-cursor.so*' 'libwayland-egl.so*' 'libfontconfig*' 'libfreetype*' 'libudev*' 'libdbus-1*' 'libasound.so*'
 )
 EXCL_ARGS=()
 for e in "${EXCLUDES[@]}"; do EXCL_ARGS+=(--exclude-library "$e"); done
