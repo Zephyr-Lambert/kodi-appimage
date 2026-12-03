@@ -23,7 +23,7 @@ jobs:
       tag: ${{ steps.find.outputs.tag }}
       build: ${{ steps.find.outputs.build }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Find the latest stable Kodi release
         id: find
@@ -72,7 +72,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 340
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Free up disk space
         run: |

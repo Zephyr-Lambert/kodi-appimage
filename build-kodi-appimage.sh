@@ -55,7 +55,7 @@ mkdir -p "$WORK"
 say "Installing build dependencies"
 PKGS=(
   build-essential autoconf automake autopoint autotools-dev gettext cmake curl git
-  default-jre-headless doxygen gawk gperf libtool meson nasm ninja-build swig
+  default-jre-headless doxygen gawk gperf libtool libtool-bin meson nasm ninja-build swig
   unzip zip file pkg-config lsb-release python3-dev uuid-dev zlib1g-dev
   libasound2-dev libass-dev libavahi-client-dev libavahi-common-dev libbluray-dev
   libbz2-dev libcdio-dev libcec-dev libcurl4-openssl-dev libdbus-1-dev libdrm-dev
