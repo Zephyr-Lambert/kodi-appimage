@@ -131,6 +131,25 @@ ADDON_FAIL=0
 make -C "$SRC/tools/depends/target/binary-addons" clean >/dev/null 2>&1 || true
 make -j "$JOBS" -C "$SRC/tools/depends/target/binary-addons" \
   PREFIX="$PREFIX" ADDONS="$ADDONS" || ADDON_FAIL=1
+
+# Second chance for add-ons with known build problems
+if [ "$ADDON_FAIL" = 1 ]; then
+  say "Retrying add-ons with known fixes"
+  ADDON_FAIL=0
+  NATIVE="$SRC/tools/depends/target/binary-addons/native"
+  # gmplib.org blocks many cloud servers (incl. GitHub's); use the official GNU mirror
+  find "$NATIVE/build" -path '*/depends/*' -name 'gmp.txt' \
+    -exec sed -i 's#https://gmplib.org/download/gmp/#https://ftp.gnu.org/gnu/gmp/#' {} +
+  # openmpt's own setup can't see the system's zlib without this
+  SYSPC="/usr/lib/x86_64-linux-gnu/pkgconfig:/usr/share/pkgconfig"
+  for a in $(make -C "$NATIVE" help 2>/dev/null | grep -oE '^\.\.\. [a-z0-9]+\.[a-z0-9._]+' | cut -d' ' -f2); do
+    if [ ! -d "$PREFIX/share/kodi/addons/$a" ] && echo "$a" | grep -qE "^($(echo "$ADDONS" | sed 's/ /|/g'))$"; then
+      echo "Retrying $a"
+      if [ "$a" = audiodecoder.openmpt ]; then PC="$SYSPC"; else PC="${PKG_CONFIG_PATH:-}"; fi
+      PKG_CONFIG_PATH="$PC" make -C "$NATIVE" "$a" || { ADDON_FAIL=1; echo "Still failing: $a"; }
+    fi
+  done
+fi
 if [ "$CI_MODE" = 1 ]; then rm -rf "$SRC"; fi
 
 # ----------------------------- 5. Assemble AppDir -----------------------------
