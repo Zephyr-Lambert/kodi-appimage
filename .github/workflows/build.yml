@@ -1,0 +1,109 @@
+name: Build Kodi AppImage
+
+on:
+  # Checks once a day for a new Kodi release
+  schedule:
+    - cron: "17 7 * * *"
+  # "Run workflow" button on the Actions tab
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Rebuild even if this Kodi version was already released"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write   # publish releases
+  issues: write     # open the "new major version" notice
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.find.outputs.tag }}
+      build: ${{ steps.find.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find the latest stable Kodi release
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          MAJOR="$(tr -d '[:space:]' < KODI_MAJOR_VERSION)"
+          NEXT=$((MAJOR + 1))
+          TAGS="$(git ls-remote --tags --refs https://github.com/xbmc/xbmc.git | awk -F/ '{print $3}')"
+
+          # Stable tags look like "21.3-Omega" (betas/RCs like "22.0b1-Piers" are skipped)
+          LATEST="$(echo "$TAGS" | grep -E "^${MAJOR}\.[0-9]+(\.[0-9]+)?-[A-Za-z]+$" | sort -V | tail -n1)"
+          if [ -z "$LATEST" ]; then
+            echo "::error::No stable Kodi ${MAJOR}.x release found"
+            exit 1
+          fi
+          echo "Latest stable Kodi ${MAJOR}.x: $LATEST"
+          echo "tag=$LATEST" >> "$GITHUB_OUTPUT"
+
+          if gh release view "$LATEST" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && [ "$FORCE" != "true" ]; then
+            echo "Already built, nothing to do."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+          # Notify (once) when the next major version has a stable release
+          NEXT_TAG="$(echo "$TAGS" | grep -E "^${NEXT}\.[0-9]+(\.[0-9]+)?-[A-Za-z]+$" | sort -V | tail -n1)"
+          if [ -n "$NEXT_TAG" ]; then
+            TITLE="Kodi ${NEXT} stable is out (${NEXT_TAG})"
+            COUNT="$(gh issue list -R "$GITHUB_REPOSITORY" --state all --search "\"Kodi ${NEXT} stable is out\" in:title" --json number --jq 'length')"
+            if [ "$COUNT" = "0" ]; then
+              gh issue create -R "$GITHUB_REPOSITORY" --title "$TITLE" --body \
+                "Kodi ${NEXT_TAG} has been released. Builds are still following Kodi ${MAJOR}.x.
+
+          To switch, change the number in the KODI_MAJOR_VERSION file to ${NEXT}. The next run will build Kodi ${NEXT}.
+
+          Back up your portable .home folder first: a major version upgrades the library database, and some add-ons may not support it yet."
+            fi
+          fi
+
+  build:
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free up disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+                      /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/boost \
+                      /usr/local/share/powershell /usr/local/lib/node_modules /opt/microsoft
+          sudo docker image prune --all --force
+          df -h /
+
+      - name: Build inside Ubuntu 22.04
+        run: |
+          docker run --rm \
+            -e KODI_TAG="${{ needs.check.outputs.tag }}" \
+            -e UPDATE_INFORMATION="gh-releases-zsync|${{ github.repository_owner }}|${{ github.event.repository.name }}|latest|Kodi-x86_64.AppImage.zsync" \
+            -e WORK=/work/out \
+            -e CI_MODE=1 \
+            -v "$PWD:/work" -w /work \
+            ubuntu:22.04 bash /work/build-kodi-appimage.sh
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          FILES=(out/Kodi-x86_64.AppImage)
+          [ -f out/Kodi-x86_64.AppImage.zsync ] && FILES+=(out/Kodi-x86_64.AppImage.zsync)
+          NOTES="Portable Kodi ${TAG} AppImage.
+
+          First run: start it once with --appimage-portable-home to keep all settings in a folder next to the file."
+          # Replace the release if this is a forced rebuild of the same version
+          gh release delete "$TAG" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" "${FILES[@]}" -R "$GITHUB_REPOSITORY" \
+            --title "Kodi $TAG" --notes "$NOTES" --latest
